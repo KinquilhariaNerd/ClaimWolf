@@ -852,5 +852,14 @@
   },
   "f2pRefused": {
     "message": "Steam đã từ chối thêm"
+  },
+  "dlcTab": {
+    "message": "DLC miễn phí"
+  },
+  "steamDiscoverTop": {
+    "message": "Phổ biến"
+  },
+  "steamDiscoverNew": {
+    "message": "Mới"
   }
 }

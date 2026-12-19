@@ -843,5 +843,14 @@
   },
   "f2pRefused": {
     "message": "Steam ha rifiutato l'aggiunta"
+  },
+  "dlcTab": {
+    "message": "DLC gratuiti"
+  },
+  "steamDiscoverTop": {
+    "message": "Popolari"
+  },
+  "steamDiscoverNew": {
+    "message": "Nuovi"
   }
 }

@@ -914,5 +914,14 @@
   },
   "f2pRefused": {
     "message": "Steam je dodajanje zavrnil"
+  },
+  "dlcTab": {
+    "message": "Brezplačni DLC"
+  },
+  "steamDiscoverTop": {
+    "message": "Priljubljeni"
+  },
+  "steamDiscoverNew": {
+    "message": "Novi"
   }
 }

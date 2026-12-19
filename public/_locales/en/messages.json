@@ -945,12 +945,10 @@
     }
   },
   "steamDiscoverTop": {
-    "message": "Popular free to play",
-    "description": "Button: lists the free-to-play games people play most on Steam."
+    "message": "Trending"
   },
   "steamDiscoverNew": {
-    "message": "New free to play",
-    "description": "Button: lists the newest free-to-play games on Steam."
+    "message": "New"
   },
   "steamDiscoverLoading": {
     "message": "Loading Steam's list…",
@@ -1035,5 +1033,8 @@
   },
   "f2pRefused": {
     "message": "Steam refused"
+  },
+  "dlcTab": {
+    "message": "Free DLCs"
   }
 }

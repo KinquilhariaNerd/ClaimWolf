@@ -789,10 +789,10 @@
     }
   },
   "steamDiscoverTop": {
-    "message": "Free-to-play em alta"
+    "message": "Em alta"
   },
   "steamDiscoverNew": {
-    "message": "Free-to-play novos"
+    "message": "Novos"
   },
   "steamDiscoverLoading": {
     "message": "Carregando a lista da Steam…"
@@ -867,5 +867,8 @@
   },
   "f2pRefused": {
     "message": "Steam recusou a adição"
+  },
+  "dlcTab": {
+    "message": "DLCs grátis"
   }
 }

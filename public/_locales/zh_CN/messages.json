@@ -852,5 +852,14 @@
   },
   "f2pRefused": {
     "message": "Steam 拒绝添加"
+  },
+  "dlcTab": {
+    "message": "免费 DLC"
+  },
+  "steamDiscoverTop": {
+    "message": "热门"
+  },
+  "steamDiscoverNew": {
+    "message": "新品"
   }
 }
