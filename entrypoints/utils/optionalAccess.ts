@@ -48,8 +48,9 @@ export const ACCESS_GROUP_ORIGINS: Readonly<Record<AccessGroup, readonly string[
   epicStore: ["https://store.epicgames.com/*"],
   // Epic's mobile store data (see epicMobileGiveaways.ts).
   epicMobile: ["https://egs-platform-service.store.epicgames.com/*"],
-  // ItchClaim's list of 100% off games (see itchSales.ts).
-  itch: ["https://itchclaim.tmbpeter.com/*"],
+  // ItchClaim's list of 100% off games (see itchSales.ts), and the itch.io
+  // game pages it links to, for their covers (see itchCovers.ts).
+  itch: ["https://itchclaim.tmbpeter.com/*", "https://*.itch.io/*"],
   ...LUNA_REGIONAL_ORIGINS,
 };
 

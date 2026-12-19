@@ -17,6 +17,7 @@ import {
   steamDiscoverUrl,
   steamDiscoverResultsUrl,
   parseSteamResultsJson,
+  parseSteamDlcResults,
   STEAM_DISCOVER_PAGES,
   SteamDiscoverKind,
 } from "@/entrypoints/utils/steamGames.ts";
@@ -134,6 +135,8 @@ import {
   resolvePlatformToggles,
 } from "@/entrypoints/utils/platformToggles.ts";
 import { ITCH_LIST_URL, parseItchSales } from "@/entrypoints/utils/itchSales.ts";
+import type { ItchGame } from "@/entrypoints/utils/itchSales.ts";
+import { CoverCache, fetchItchPage, fillItchCovers, ITCH_COVER_CACHE_KEY } from "@/entrypoints/utils/itchCovers.ts";
 import { CLAIM_PROGRESS_KEY } from "@/entrypoints/utils/claimProgress.ts";
 import { LAST_CHECK_AT_KEY } from "@/entrypoints/utils/newGames.ts";
 import {
@@ -1183,7 +1186,7 @@ export const background = {
       await this.recheckLogins();
     } else if (request.action === "steamDiscover") {
       // Fork: the popup's read-only list of free-to-play games (no claiming).
-      return this.loadSteamDiscover(request.data?.kind === "new" ? "new" : "top");
+      return this.loadSteamDiscover(request.data?.kind === "new" ? "new" : "top", request.data?.dlc === true);
     } else if (request.action === "itchSales") {
       // Fork: itch.io's 100% off games, listed only.
       return this.loadItchSales();
@@ -1701,37 +1704,93 @@ export const background = {
 
   // Fork: the list for the popup's discover menu. Read-only: nothing is claimed.
   // Games already on the account are left out. Null when Steam can't be read.
-  async loadSteamDiscover(kind: SteamDiscoverKind): Promise<FreeGame[] | null> {
+  async loadSteamDiscover(kind: SteamDiscoverKind, dlc: boolean): Promise<FreeGame[] | null> {
+    const key = `${kind}:${dlc ? "dlc" : "games"}`;
+    const hit = discoverCache.get(key);
+    if (hit && Date.now() - hit.at < DISCOVER_CACHE_MS) return hit.games;
+    const games = await this.readSteamDiscover(kind, dlc);
+    // Only a full read is kept: an empty or failed one is tried again next time.
+    if (games && games.length > 0) discoverCache.set(key, {games, at: Date.now()});
+    return games;
+  },
+
+  async readSteamDiscover(kind: SteamDiscoverKind, dlc: boolean): Promise<FreeGame[] | null> {
     // By link, so a game Steam moves between pages isn't listed twice.
     const found = new Map<string, FreeGame>();
     let owned: Set<number> | null = null;
     let readAny = false;
+    // The DLC list keeps the games already in the library, marked as owned, so
+    // they show "Na biblioteca" instead of disappearing; the free-to-play list
+    // leaves them out, as before.
     const add = async (games: FreeGame[]) => {
       if (owned === null) owned = await this.loadSteamOwnedApps();
       for (const { claimed, ...game } of markSteamOwned(games, owned ?? new Set())) {
-        if (!claimed) found.set(game.link, game);
+        if (!claimed || dlc) found.set(game.link, dlc && claimed ? { ...game, claimed: true } : game);
       }
     };
 
-    // First choice: Steam's results endpoint, which honours the offset.
+    // First choice: Steam's results endpoint, which honours the offset. Steam
+    // may return fewer rows than asked for, so the next offset advances by the
+    // rows actually received (not by the requested count), or rows get skipped.
     const batch = 100;
-    for (let start = 0; start < batch * STEAM_DISCOVER_PAGES && found.size < STEAM_DISCOVER_LIMIT; start += batch) {
-      try {
-        const response = assertStoreOk(await this.fetchStore(steamDiscoverResultsUrl(kind, start, batch), { credentials: "include" }), "Steam's discover list");
-        const games = parseSteamResultsJson(await response.text());
-        if (!games) break;
-        readAny = true;
-        const before = found.size;
-        await add(games);
-        if (found.size === before && start > 0) break;
-      } catch (e) {
-        console.warn("Steam's discover endpoint failed:", e);
-        break;
+    // Reads the endpoint for games or for DLC until the list reaches `target`.
+    // Returns whether any page came back, so the fallback is only tried when
+    // the endpoint is down.
+    const readResults = async (dlc: boolean, target: number): Promise<boolean> => {
+      let read = false;
+      let start = 0;
+      let rateLimitRetries = 0;
+      for (let request = 0; request < STEAM_DISCOVER_PAGES && found.size < target; request++) {
+        try {
+          // Pages are spaced out, and a 429 ("slow down") waits and tries the
+          // same page again a few times before giving up on the list.
+          if (read) await this.wait(DISCOVER_PAGE_GAP_MS);
+          const response = await fetch(steamDiscoverResultsUrl(kind, start, batch, dlc), {
+            credentials: "include",
+            signal: AbortSignal.timeout(15_000),
+          });
+          if (response.status === 429) {
+            if (rateLimitRetries >= DISCOVER_RATE_LIMIT_RETRIES) {
+              console.warn("Steam's discover list stayed rate limited; stopping here");
+              break;
+            }
+            rateLimitRetries++;
+            request--;
+            await this.wait(DISCOVER_RATE_LIMIT_WAIT_MS);
+            continue;
+          }
+          assertStoreOk(response, "Steam's discover list");
+          const body = await response.text();
+          if (dlc) {
+            const page = parseSteamDlcResults(body);
+            if (!page || page.rows === 0) break;
+            read = true;
+            await add(page.games);
+            start += page.rows;
+            // Sorted by price, the free rows come first: stop at the first page
+            // that has a row which isn't free.
+            if (page.endOfFree) break;
+          } else {
+            const games = parseSteamResultsJson(body);
+            if (!games || games.length === 0) break;
+            read = true;
+            await add(games);
+            start += games.length;
+          }
+        } catch (e) {
+          console.warn("Steam's discover endpoint failed:", e);
+          break;
+        }
       }
-    }
+      return read;
+    };
+    // One list per tab: the DLC tab reads only DLC, the free-to-play tab only games.
+    readAny = await readResults(dlc, STEAM_DISCOVER_LIMIT);
+    if (!readAny && dlc) return null;
 
     // Fallback: the plain search pages, stopping when a page adds nothing new.
-    if (!readAny) {
+    // Games only: the plain pages don't carry the DLC filter.
+    if (!readAny && !dlc) {
       for (let page = 1; page <= STEAM_DISCOVER_PAGES && found.size < STEAM_DISCOVER_LIMIT; page++) {
         try {
           const response = assertStoreOk(await this.fetchStore(steamDiscoverUrl(kind, page), { credentials: "include" }), "Steam's discover list");
@@ -1758,10 +1817,29 @@ export const background = {
     try {
       const response = await fetch(ITCH_LIST_URL, { credentials: "omit", signal: AbortSignal.timeout(20_000) });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      return parseItchSales(await response.json());
+      const games = parseItchSales(await response.json());
+      if (!games) return null;
+      return await this.withItchCovers(games);
     } catch (e) {
       console.warn("The itch.io list failed:", e);
       return null;
+    }
+  },
+
+  // Covers come from the game pages, which needs the itch.io access (the
+  // itch group). Without it, the list shows with the default image.
+  async withItchCovers(games: ItchGame[]): Promise<ItchGame[]> {
+    try {
+      const allowed = await browser.permissions.contains({origins: ["https://*.itch.io/*"]});
+      if (!allowed || games.every((game) => game.img)) return games;
+      const stored = await browser.storage.local.get(ITCH_COVER_CACHE_KEY);
+      const cache = (stored[ITCH_COVER_CACHE_KEY] ?? {}) as CoverCache;
+      const {games: filled, cache: next} = await fillItchCovers(games, cache, fetchItchPage);
+      await browser.storage.local.set({[ITCH_COVER_CACHE_KEY]: next});
+      return filled;
+    } catch (e) {
+      console.warn("The itch.io covers failed:", e);
+      return games;
     }
   },
 
@@ -2231,5 +2309,14 @@ function extensionVersion(): string {
     return "?";
   }
 }
+
+// Fork: the last full free-to-play / DLC list per kind, kept briefly so that
+// reopening a tab doesn't read Steam again (Steam throttles repeated reads).
+const DISCOVER_CACHE_MS = 10 * 60 * 1000;
+// Spacing between Steam reads, and the wait after a 429 before trying again.
+const DISCOVER_PAGE_GAP_MS = 1500;
+const DISCOVER_RATE_LIMIT_WAIT_MS = 8000;
+const DISCOVER_RATE_LIMIT_RETRIES = 3;
+const discoverCache = new Map<string, {games: FreeGame[]; at: number}>();
 
 export default defineBackground(background);

@@ -18,7 +18,7 @@ export interface ItchGame {
 // address on itch.io's own image hosts. Anything else is ignored.
 const COVER_KEYS = ["cover_image", "cover_url", "cover", "image", "image_url", "img", "thumbnail", "thumb", "banner"];
 
-function isItchImage(value: unknown): value is string {
+export function isItchImage(value: unknown): value is string {
     if (typeof value !== "string") return false;
     try {
         const url = new URL(value);
@@ -74,4 +74,16 @@ export function parseItchSales(data: unknown, now: number = Date.now()): ItchGam
         .sort((a, b) => b.startedAt - a.startedAt)
         .slice(0, ITCH_LIMIT)
         .map(({title, link, endsAt, img}) => ({title, link, endsAt, img}));
+}
+
+// The cover a game page advertises (its og:image), when it's an itch.io image.
+// Reads the meta tag in either attribute order; anything else is ignored.
+export function parseItchCover(html: string): string {
+    const tags = html.match(/<meta\b[^>]*>/gi) ?? [];
+    for (const tag of tags) {
+        if (!/property\s*=\s*["']og:image["']/i.test(tag)) continue;
+        const content = tag.match(/content\s*=\s*["']([^"']+)["']/i);
+        if (content && isItchImage(content[1])) return content[1];
+    }
+    return "";
 }

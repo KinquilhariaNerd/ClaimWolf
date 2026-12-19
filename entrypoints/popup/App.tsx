@@ -65,6 +65,10 @@ function App() {
                     {t("freeGamesTab")}
                     {tabNewCount > 0 && <span className="tab-count">{tabNewCount}</span>}
                 </button>
+                <button type="button" onClick={() => setActiveTab(ActiveTabs.DLC)}
+                        className={activeTab === ActiveTabs.DLC ? 'active' : ''}
+                        aria-current={activeTab === ActiveTabs.DLC ? 'page' : undefined}>{t("dlcTab")}
+                </button>
                 <button type="button" onClick={() => setActiveTab(ActiveTabs.F2P)}
                         className={activeTab === ActiveTabs.F2P ? 'active' : ''}
                         aria-current={activeTab === ActiveTabs.F2P ? 'page' : undefined}>{t("f2pTab")}
@@ -80,6 +84,7 @@ function App() {
             </nav>
             {activeTab === ActiveTabs.MAIN && <Settings newGamesCount={newGames.count}/>}
             {activeTab === ActiveTabs.FREE_GAMES && <GamesList freeGames={freeGames} newGames={newGames}/>}
+            {activeTab === ActiveTabs.DLC && <SteamDiscover dlc/>}
             {activeTab === ActiveTabs.F2P && <SteamDiscover/>}
             {activeTab === ActiveTabs.HISTORY && <HistoryList/>}
             <Footer/>

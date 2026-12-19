@@ -13,9 +13,10 @@ export const STEAM_GAMES_URL =
 // rows as above, only the ordering differs (Steam's top sellers filter, and
 // newest release first).
 export type SteamDiscoverKind = "top" | "new";
-export const STEAM_DISCOVER_LIMIT = 50;
-// A search page holds about 25 games, and owned ones are left out.
-export const STEAM_DISCOVER_PAGES = 8;
+export const STEAM_DISCOVER_LIMIT = 200;
+// A search page holds about 25 games, and owned ones are left out. Only the
+// fallback reads pages; the results endpoint reads 100 rows at a time.
+export const STEAM_DISCOVER_PAGES = 20;
 export function steamDiscoverUrl(kind: SteamDiscoverKind, page: number = 1): string {
     const order = kind === "new" ? "&sort_by=Released_DESC" : "&filter=topsellers";
     return `https://store.steampowered.com/search/?maxprice=free&category1=998&ndl=1${order}&page=${page}`;
@@ -23,9 +24,48 @@ export function steamDiscoverUrl(kind: SteamDiscoverKind, page: number = 1): str
 
 // Fork: Steam's own results endpoint (what its infinite scroll calls). Unlike
 // /search/?page=N it honours the offset, and returns JSON with the rows as HTML.
-export function steamDiscoverResultsUrl(kind: SteamDiscoverKind, start: number, count: number): string {
+// category1 998 is "Games". 21 is "Additional content" (DLC); those are read
+// only when on sale (specials=1), so a free DLC is the -100% kind.
+export function steamDiscoverResultsUrl(kind: SteamDiscoverKind, start: number, count: number, dlc: boolean = false): string {
     const order = kind === "new" ? "&sort_by=Released_DESC" : "&filter=topsellers";
+    // The DLC list uses the store's own filters for "Conteúdo adicional" and
+    // "Descontos e eventos" (no maxprice): the free ones are picked from the
+    // rows afterwards, by their -100% badge.
+    if (dlc) {
+        return `https://store.steampowered.com/search/results/?query=&start=${start}&count=${count}&dynamic_data=&category1=21&specials=1&ndl=1&sort_by=Price_ASC&infinite=1`;
+    }
     return `https://store.steampowered.com/search/results/?query=&start=${start}&count=${count}&dynamic_data=&maxprice=free&category1=998&ndl=1${order}&infinite=1`;
+}
+
+// Reads a results page for the DLC list. `rows` counts every row Steam sent,
+// paid ones too, so the next offset stays right; `games` keeps the -100% rows.
+export function parseSteamDlcResults(body: string): {games: FreeGame[]; rows: number; endOfFree: boolean} | null {
+    try {
+        const data = JSON.parse(body) as { results_html?: unknown };
+        if (typeof data.results_html !== "string") return null;
+        const root = parse(`<div id="search_result_container">${data.results_html}</div>`);
+        const nodes = root.querySelectorAll("a.search_result_row");
+        if (nodes.length === 0) return null;
+        const resolveUrl = (u: string) => new URL(u, "https://store.steampowered.com").toString();
+        const games: FreeGame[] = [];
+        let endOfFree = false;
+        for (const node of nodes) {
+            // The discount is read from the row's text ("-100%"), whatever the
+            // element around it is called.
+            const percent = node.text.match(/-\s?(\d{1,3})\s?%/);
+            const isFree = percent !== null && Number(percent[1]) === 100;
+            if (!isFree) endOfFree = true;
+            const href = node.getAttribute("href") ?? "";
+            const title = node.querySelector("span.title")?.text?.trim() ?? "";
+            if (!href || !title || !isFree) continue;
+            const imgEl = node.querySelector("img");
+            const img = imgEl?.getAttribute("src")?.trim() || imgEl?.getAttribute("data-src")?.trim() || "";
+            games.push({link: withoutQuery(resolveUrl(href)), img: img ? resolveUrl(img) : "", title, platform: Platforms.Steam});
+        }
+        return {games, rows: nodes.length, endOfFree};
+    } catch {
+        return null;
+    }
 }
 
 // The endpoint's rows wrapped so parseSteamFreeGames reads them like a page.
