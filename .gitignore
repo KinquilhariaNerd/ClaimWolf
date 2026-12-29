@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.output/
+.wxt/
+build_tmp/
+*.tsbuildinfo
+.env
+.env.*
+*.zip
