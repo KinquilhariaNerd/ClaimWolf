@@ -6,6 +6,20 @@ Extensão para Microsoft Edge e Google Chrome que resgata automaticamente jogos 
 
 > **Aviso:** a extensão faz ações automáticas na sua conta das lojas. Isso pode ir contra os termos de uso de cada uma delas, e o uso é de sua inteira responsabilidade. Leia [docs/RISCOS.md](docs/RISCOS.md) antes de usar.
 
+## Telas
+
+| Jogos grátis | DLCs grátis |
+| --- | --- |
+| ![Jogos grátis](docs/imagens/jogos-gratis.png) | ![DLCs grátis](docs/imagens/dlcs-gratis.png) |
+
+| Free-to-play | Histórico |
+| --- | --- |
+| ![Free-to-play](docs/imagens/free-to-play.png) | ![Histórico](docs/imagens/historico.png) |
+
+| Configurações |
+| --- |
+| ![Configurações](docs/imagens/configuracoes.png) |
+
 ## Lojas suportadas
 
 | Loja | Resgate automático | Observação |
