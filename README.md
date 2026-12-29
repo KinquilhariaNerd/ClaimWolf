@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/imagens/logo.png" alt="Logo ClaimWolf" width="200">
+</p>
+
 # ClaimWolf
 
 **Discover. Claim. Play.** Aqui nada escapa.
